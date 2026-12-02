@@ -887,7 +887,45 @@ now fixed, but worth understanding why):
   `reference.<field>` access that assumes `lastSeen` either has every
   field or none of them.
 
-## Known traps
+### Reference-video dropdown: song's-own-key match first, then low-to-high
+
+A song can have several reference videos (`song.videos`, each with its own
+optional `key`/`label` set in the song editor — see the "Reference videos"
+field's own hint text). The song view's `#videoPicker` `<select>` used to
+just list them in whatever order they were stored in (editor entry order,
+or first-seen order for a legacy song whose videos are still derived from
+plain links in the body — see `getSongVideos()`), and `activeVideoIdx`
+defaulted to `0`, so whichever video happened to be entered/found first
+was also whatever played by default — not necessarily the one actually in
+the song's own key when several versions exist in different keys.
+
+Requested directly: list the video that's actually in the song's own key
+first, then the rest ordered from the lowest key to the highest.
+`sortSongVideosForDisplay(videos, song)` (section 1, right after
+`songHasVideo()`) does this by sorting the `videos` array itself in place
+— sorting the actual array, not just the dropdown's rendered order, is
+what makes the matching-key video also become the default (`activeVideoIdx
+= 0` in `renderSongView()` already just means "whatever's first"), with no
+separate "pick the default" logic needed.
+
+A video's own `key` field is explicitly optional — the editor's hint text
+reads "with its own key (if different from this chart's key above)" — so a
+*blank* key means "same as the chart," not "unknown." Treating a blank key
+as a non-match would have pushed every video an editor never bothered to
+tag (the common case — only a video in a genuinely different key needs its
+own tag at all) to the back of the list behind explicitly-tagged
+off-key versions, exactly backwards from the intent. `effectiveKey()`
+resolves a blank key to the song's own `keySemitone`/`keyIsMinor` before
+the match check, so both an explicit same-key tag and a blank tag count as
+a match equally. The non-matching remainder sorts by `semitone` alone
+(0–11, i.e. C through B) — `isMinor` and `preferFlat` don't factor into the
+ordering, only into whether something counts as *the* match (a video
+explicitly tagged as the relative minor/major of the song's key is a
+different key, not the same one, even though some of this app's own key
+math elsewhere treats relative major/minor as related). Ties (two videos
+with the same effective key) keep their original relative order — `Array
+.prototype.sort` is specified as stable, so this falls out for free rather
+than needing an explicit secondary sort key.
 
 - **TDZ (temporal dead zone) in `loadState()`.** `let STATE = loadState()`
   runs near the top of the script, but `loadState()` is wrapped in a

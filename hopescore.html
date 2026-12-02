@@ -3743,6 +3743,32 @@ function getSongVideos(song){
 function songHasVideo(song){
   return getSongVideos(song).some(v => parseYoutubeId(v.url));
 }
+// Orders a song's reference videos (mutates in place) so the video picker
+// dropdown -- and whichever entry ends up at index 0, which is what plays
+// by default -- leads with whatever's actually in the song's own key, then
+// runs the rest low-to-high by semitone. A video's own key field is
+// explicitly optional ("if different from this chart's key above" -- see
+// the Reference videos hint in the song editor), so a blank key means "same
+// as the chart," not "unknown": it counts as a key match here too, not as
+// an unsorted leftover. Ties keep their original relative order (Array.sort
+// is stable), so two same-key videos stay in the order they were added.
+function sortSongVideosForDisplay(videos, song){
+  function effectiveKey(v){
+    if (!v.key) return { semitone: song.keySemitone, isMinor: !!song.keyIsMinor };
+    const [semitone, isMinorNum] = v.key.split(':').map(Number);
+    return { semitone, isMinor: !!isMinorNum };
+  }
+  function matchesSongKey(k){
+    return k.semitone === song.keySemitone && k.isMinor === !!song.keyIsMinor;
+  }
+  videos.sort((a, b) => {
+    const ka = effectiveKey(a), kb = effectiveKey(b);
+    const ma = matchesSongKey(ka), mb = matchesSongKey(kb);
+    if (ma !== mb) return ma ? -1 : 1;
+    return ka.semitone - kb.semitone;
+  });
+  return videos;
+}
 // Sort options for the "All songs" library list (see getLibrarySort() in
 // section 4 for the persisted by/dir, and paintLibrary() in renderHomeView
 // for where this gets applied). Each case defines its own natural
@@ -5150,7 +5176,10 @@ function renderSongView(songId){
   // This song's reference videos (its own explicit list, or links detected
   // in the body/description for a song that predates that list) -- only the
   // ones that actually parse as a YouTube link get an embedded player.
-  const videos = getSongVideos(song).map(v => ({...v, ytId: parseYoutubeId(v.url)})).filter(v => v.ytId);
+  const videos = sortSongVideosForDisplay(
+    getSongVideos(song).map(v => ({...v, ytId: parseYoutubeId(v.url)})).filter(v => v.ytId),
+    song
+  );
   function videoOptionText(v, i){
     const parts = [];
     if (v.key) parts.push(keyLabel(...v.key.split(':').map(Number)));
