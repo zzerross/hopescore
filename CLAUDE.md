@@ -1448,6 +1448,43 @@ now fixed, but worth understanding why):
   `canEmbed` check based on `location.protocol`) only work correctly over
   http(s). Mock `https://api.github.com/repos/**` with Playwright's
   `page.route()` to test the publish flow without hitting a real repo.
+- **No WebKit/Safari available for testing in this project's own dev
+  environment, only Chromium** — if a bug is reported as Safari/iOS-
+  specific, it can't be directly reproduced here; diagnosis has to lean on
+  code review and known WebKit quirks, and a fix has to be verified for
+  real on the reporter's own device, not just assumed from passing in
+  Chromium.
+- **`.song-badge` (the library row's editor-only setlist-order circle,
+  `paintLibrary()`, section 7) needs `-webkit-appearance:none` — it's the
+  one button in the whole app with both a transparent background and, in
+  its unassigned state, zero text content.** Reported for real: on iOS
+  Safari, an editor correctly logged in (confirmed the rest of that row's
+  controls, including the ungated print-selection checkbox right next to
+  it, worked normally) saw no circle at all where the order badge should
+  be, making it impossible to build a setlist from that device. No
+  `<button>` anywhere in this app has ever had its native appearance
+  explicitly reset (`button{ font-family:inherit; }` is the entire global
+  reset) — every other custom button either paints an opaque background
+  (`.topbar-key-badge`, `.iconbtn`) or always has a visible icon/text
+  character, either of which would mask iOS's own native button chrome
+  (background gradient, corner radius, border) if it ever conflicts with
+  the custom CSS. `.song-badge` is the only one with `background:
+  transparent` and, before a song is added to the date's setlist, no
+  content to render at all — exactly the combination most likely to come
+  out fully invisible if iOS's native chrome overrides the custom
+  `border`/`background` instead of yielding to them. Fixed by adding
+  `-webkit-appearance:none; appearance:none;` (plus `padding:0;margin:0;`,
+  since iOS's native button chrome can also impose its own default
+  padding) directly to `.song-badge`, rather than a blanket `button{}`
+  reset — every other button already renders fine, including on past
+  reports, so a global change risks an unrelated regression this project
+  has no way to check across real Safari versions. **Not verified on a
+  real iOS device** (no WebKit/Safari engine is available in this
+  project's own dev environment — see the entry above), only confirmed to
+  still render and toggle correctly in headless Chromium (unaffected,
+  since this never did anything there). If the badge is still invisible
+  on a real iPhone/iPad after this, the cause is something else and this
+  fix should be treated as ruled out, not re-applied harder.
 
 ## Read-only view layout invariants
 

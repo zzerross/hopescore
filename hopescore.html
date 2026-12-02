@@ -156,6 +156,13 @@
   }
   .song-row:hover{ background:var(--surface); }
   .song-badge{
+    /* iOS Safari applies its own native button chrome (background gradient,
+       border, corner radius) unless appearance is reset -- this is the one
+       button in the whole app with a transparent background and (in the
+       unassigned state) no text content at all to hide that chrome behind,
+       so without this reset it can render as effectively invisible on iOS
+       while looking fine everywhere else. */
+    -webkit-appearance:none; appearance:none; padding:0; margin:0;
     width:28px; height:28px; border-radius:50%;
     display:flex; align-items:center; justify-content:center; font-size:12px; font-weight:700;
     font-variant-numeric: tabular-nums;
