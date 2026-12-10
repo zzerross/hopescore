@@ -1210,6 +1210,27 @@ than needing an explicit secondary sort key.
   1A/1B/Interlude line with `"F2(no3)"` on it) now parses as a proper
   `chordOnly`/`pair` block, confirmed rendered correctly in the actual
   Chords view, not just the standalone token functions.
+- **A song's declared key can simply be wrong, with no parsing bug
+  involved at all — checked directly on request for "O Come All Ye
+  Faithful"**, which is a different failure mode than the bar-notation
+  mismatch documented above and shouldn't be assumed to share its root
+  cause. Its `keySemitone` was `9` (A), but every chord in the body
+  (`C5`, `C6`, `G/B`, `Am`, `G5`, `D5`, `F`, `F2`, `C/E`, `G`) is diatonic
+  to C major, with none of A major's own (no `A`, `D`, `E`, `F#m`, `Bm`…)
+  anywhere; the body's own first line even literally reads `"O Come all
+  ye faithful - Key of C"`; and one of the song's own reference videos
+  was already correctly tagged `"key": "0:0:0"` (C). Three independent
+  signals agreeing on C, against one wrong field — fixed by changing
+  `keySemitone` to `0` (`keyIsMinor`/`keyPreferFlat` were already
+  correct). Verified via `songKeyLabel()`/the song view's key badge
+  reading `"C"` afterward, and the rendered chart unaffected otherwise —
+  plain chord tokens throughout, no `///`-style bar notation in this song
+  at all, so nothing here touches the bug above. If a future audit finds
+  another song whose declared key doesn't match its chords, check for
+  *this* shape too — a flatly wrong `keySemitone` with nothing upstream
+  to blame — before assuming every such mismatch traces back to the
+  bar-notation bug; they're independent failure modes that happen to
+  produce the same symptom.
 - **YouTube embeds use `youtube.com`, not `youtube-nocookie.com`, on
   purpose.** The privacy-enhanced `-nocookie` domain withholds the
   viewer's own YouTube session from the embed by design, which means a
