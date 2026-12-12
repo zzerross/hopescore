@@ -1231,6 +1231,69 @@ than needing an explicit secondary sort key.
   to blame — before assuming every such mismatch traces back to the
   bar-notation bug; they're independent failure modes that happen to
   produce the same symptom.
+- **A seventh variant of the "one bad token drops the whole chord line"
+  bug class, checked directly on request for the same "O Come All Ye
+  Faithful"**: Chorus 1's closing line, `"           C5 F2  [  to
+  interlude]"`, had a free-text navigational note glued onto the end of
+  an otherwise completely valid chord line. Whitespace-tokenizing it
+  produces `"C5"`, `"F2"`, `"["`, `"to"`, `"interlude]"` — the last three
+  are plain English, not chord-shaped, so all three fail `isChordToken()`
+  and `lineIsChordLine()` drops the WHOLE line (its two real chords
+  included) to `lyricOnly` — and with it, the following lyric line
+  (`"Christ the Lord"`) never gets paired either, since pairing only
+  happens when the preceding line is recognized as a chord line in the
+  first place. Confirmed as isolated to the bracket note specifically by
+  comparing against Chorus 2's structurally identical closing line
+  (`"C G G5     C5   "`, no bracket, same `"Christ the Lord"` lyric right
+  after it), which already parsed correctly as a proper `pair` block —
+  nothing else differs between the two lines. Unlike every previously
+  documented variant of this bug class, the unrecognized content here
+  isn't one glued token (a fused chord, a trailing annotation, a
+  half-glued paren) but **several separate whitespace-delimited tokens**
+  of ordinary prose — none of the existing unwrap-helper machinery
+  (`unwrapParens()`, `unwrapAsterisk()`, `unwrapParenAnnotation()`, etc.)
+  is shaped to recognize free text as a single chord token, nor should it
+  be stretched to.
+
+  Fixed with `splitTrailingBracketNote(line)` (next to
+  `splitLeadingSectionLabel()`, mirroring its shape but for a suffix
+  instead of a prefix): `TRAILING_BRACKET_NOTE_RE` (`/\[[^\[\]]*\]\s*$/`)
+  matches a bracketed run anchored at the very end of the line only (a
+  bracket in the middle of a line is left alone — nothing here claims to
+  understand what it means, just that one at the tail is a navigational
+  aside and not part of the progression); if found, `parseBody()`
+  classifies and tokenizes the line's *remainder* (the `core`, everything
+  before the bracket) instead of the raw line, and — the key design
+  choice — appends the stripped bracket text as one more literal token
+  onto the end of the same `chordTokens` array `tokenizeLine()`/
+  `splitFusedChordToken()` already build, rather than inventing a new
+  block-level field for it. This was deliberate, not incidental:
+  `realignChordOnly()` already applies its transform function to every
+  token in `chordTokens` with no gating, and `transposeChord()`/
+  `toNashville()` already fall through to returning any text they don't
+  recognize as a chord completely unchanged (the same fallback every
+  other decorative token in that array — bar lines, `N.C.`, repeat counts
+  — already relies on) — so representing the note as an ordinary pass-
+  through token means it flows through the *entire* existing rendering
+  pipeline (`realignChordOnly()` → `renderBlocks()` → `computeSongRows()`
+  → `rowToLineEl()` → `wrapRows()`) with zero new plumbing, and sidesteps
+  the well-documented `wrapRows()` single-long-row-wrap-branch trap that a
+  new per-row flag would have risked (the same trap that already bit this
+  project twice, for the `melody` and `gapDots` flags — see "Chords/
+  Parts/Lyrics show-hide toggles" above). `splitTrailingBracketNote()`
+  only fires when the remainder with the bracket stripped still itself
+  passes `lineIsChordLine()` — a line that's *only* a bracket note, with
+  no real chord content before it, is left as plain `lyricOnly`, same as
+  before.
+
+  Verified directly: the line now parses as a `pair` block with
+  `chordTokens` `[C5, F2, "[  to interlude]"]` and `lyric: "Christ the
+  Lord"`; `transposeChord()`/`toNashville()` correctly convert `C5`→`D5`/
+  `"1-5"` and `F2`→`G2`/`"4-2"` (a +2 semitone test shift) while passing
+  `"[  to interlude]"` through completely unchanged in both modes; the
+  rendered chart shows the note in the same chord-blue color as the real
+  chords, correctly aligned above "Christ the Lord"; and a full-library
+  `parseBody()` sweep confirmed no other song's parsing shape changed.
 - **YouTube embeds use `youtube.com`, not `youtube-nocookie.com`, on
   purpose.** The privacy-enhanced `-nocookie` domain withholds the
   viewer's own YouTube session from the embed by design, which means a

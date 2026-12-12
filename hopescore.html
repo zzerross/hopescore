@@ -1442,6 +1442,28 @@ function splitLeadingSectionLabel(trimmed){
   if (!rest || !lineIsChordLine(rest)) return null;
   return { name: sectionLabelFromMatch(m), rest };
 }
+// A free-text navigational note in brackets glued onto the end of an
+// otherwise valid chord line ("C5 F2  [ to interlude]") isn't chord-shaped
+// at all -- tokenizing it splits into plain-English tokens ("[", "to",
+// "interlude]") that all fail isChordToken(), so without this the WHOLE
+// line -- its real chords included -- drops to lyricOnly (the same
+// one-bad-token-sinks-the-line trap documented elsewhere in this file).
+// Stripped off before chord-line classification and carried through as one
+// literal pass-through token appended onto the end of chordTokens, never
+// treated as a chord -- transposeChord()/toNashville() both already fall
+// through to returning any text they don't recognize unchanged, which is
+// exactly what every other decorative token in that same array (bar lines,
+// "N.C.", repeat counts) already relies on, so nothing needs to change
+// there. Only a bracket run right at the very end of the line counts; one
+// in the middle of a line is left alone.
+const TRAILING_BRACKET_NOTE_RE = /\[[^\[\]]*\]\s*$/;
+function splitTrailingBracketNote(line){
+  const m = line.match(TRAILING_BRACKET_NOTE_RE);
+  if (!m) return null;
+  const core = line.slice(0, m.index);
+  if (!lineIsChordLine(core)) return null;
+  return { core, note: m[0].replace(/\s+$/, ''), noteCol: m.index };
+}
 function parseBody(bodyText, collapseBlanks){
   if (collapseBlanks === undefined) collapseBlanks = true;
   const rawLines = (bodyText||'').replace(/\r\n/g,'\n').split('\n').map(despaceFillerDots);
@@ -1478,9 +1500,12 @@ function parseBody(bodyText, collapseBlanks){
       rawLines[i] = split.rest;
       continue;
     }
-    if (lineIsChordLine(line)){
-      const tokens = tokenizeLine(line).flatMap(t =>
+    const bracketNote = splitTrailingBracketNote(line);
+    const chordLineText = bracketNote ? bracketNote.core : line;
+    if (lineIsChordLine(chordLineText)){
+      const tokens = tokenizeLine(chordLineText).flatMap(t =>
         splitFusedChordToken(t.text, t.col) || [{ ...t, text: normalizeChordToken(t.text) }]);
+      if (bracketNote) tokens.push({ text: bracketNote.note, col: bracketNote.noteCol });
       const next = rawLines[i+1];
       let nextIsChord = false, nextIsSection = false, nextIsBlank = false;
       if (next !== undefined){
