@@ -307,7 +307,11 @@
   .body-input-backdrop .ws{ color:var(--muted); opacity:.55; }
   #bodyInput{ position:relative; background:transparent; border-color:transparent; box-sizing:border-box; }
   .preview-panel{ min-height:340px; }
-  .preview-label{ font-size:12.5px; font-weight:700; color:var(--muted); text-transform:uppercase; letter-spacing:.04em; margin-bottom:12px; }
+  .preview-panel.collapsed{ min-height:0; }
+  .preview-panel.collapsed .chart-card{ display:none; }
+  .preview-label-row{ display:flex; align-items:center; justify-content:space-between; gap:8px; margin-bottom:12px; }
+  .preview-label{ font-size:12.5px; font-weight:700; color:var(--muted); text-transform:uppercase; letter-spacing:.04em; }
+  #btnTogglePreviewEdit{ display:none; }
   .hint{ color:var(--muted); font-size:12px; margin-top:6px; line-height:1.5; }
 
   /* ---------- song view ---------- */
@@ -5075,8 +5079,11 @@ function renderEditView(songId){
           <div class="hint">Part names (Verse, Chorus, Bridge, Intro, Pre-Chorus, Tag…) are recognized automatically on their own line — no special marks needed. For a custom name, start the line with ##. A chord-only line followed directly by a lyric line is paired and aligned automatically. A progression with no lyrics (like an intro) can be left as a chord line on its own. Spaces show as faint dots to help line up chords over the right syllable.</div>
         </div>
       </div>
-      <div class="preview-panel">
-        <div class="preview-label">Preview</div>
+      <div class="preview-panel" id="previewPanelEdit">
+        <div class="preview-label-row">
+          <div class="preview-label">Preview</div>
+          <button type="button" class="iconbtn" id="btnTogglePreviewEdit">Hide</button>
+        </div>
         <div class="chart-card"><div class="chart mono" id="livePreview"></div></div>
       </div>
     </div>`;
@@ -5089,6 +5096,8 @@ function renderEditView(songId){
   const bodyBackdrop = document.getElementById('bodyInputBackdrop');
   const preview = document.getElementById('livePreview');
   const previewCard = preview.parentElement;
+  const previewPanel = document.getElementById('previewPanelEdit');
+  const btnTogglePreview = document.getElementById('btnTogglePreviewEdit');
 
   function refreshWhitespaceBackdrop(){
     bodyBackdrop.innerHTML = escapeHtml(bodyInput.value).replace(/ /g, '<span class="ws">·</span>');
@@ -5193,6 +5202,11 @@ function renderEditView(songId){
   // you'll see after saving, not a fixed 1-column guess.
   const previewPrefs = (existing && songViewPrefs[existing.id]) || {columns: getDefaultColumns(), fitMode: getDefaultFitMode()};
   function refreshPreview(){
+    // Collapsed (chart-card display:none) means clientWidth/getBoundingClientRect
+    // read back as 0 -- laying out against that would just waste work on a box
+    // nobody can see, so skip until it's actually shown again (the toggle
+    // handler below calls this itself right after expanding).
+    if (previewPanel.classList.contains('collapsed')) return;
     const [ks, km, pf] = fKey.value.split(':').map(Number);
     const song = { title: fTitle.value||'(Untitled)', description: fDesc.value, body: bodyInput.value, keySemitone: ks, keyIsMinor: km, keyPreferFlat: !!pf };
     const rows = computeSongRows(song, 'original', null);
@@ -5217,6 +5231,28 @@ function renderEditView(songId){
     });
   }
   [fTitle, fKey, fDesc, bodyInput].forEach(el=> el.addEventListener('input', refreshPreview));
+
+  // On a narrow/portrait phone, .editor-grid's own media query (≤860px)
+  // already stacks the form above the preview instead of showing them side
+  // by side -- but that still means BOTH are visible at once, each squeezed
+  // into one cramped single-column row, on a screen that barely fits one
+  // comfortably. Default to editor-only ("1 row") there, with a button to
+  // open the preview back up when it's actually wanted; on a wide screen
+  // the two already sit side by side with no stacking, so this never
+  // applies and the toggle stays hidden -- same always-visible preview as
+  // before this existed.
+  const NARROW_EDITOR_QUERY = '(max-width:860px)';
+  if (window.matchMedia(NARROW_EDITOR_QUERY).matches){
+    btnTogglePreview.style.display = 'inline-flex';
+    previewPanel.classList.add('collapsed');
+    btnTogglePreview.textContent = 'Show';
+  }
+  btnTogglePreview.addEventListener('click', () => {
+    const collapsed = previewPanel.classList.toggle('collapsed');
+    btnTogglePreview.textContent = collapsed ? 'Show' : 'Hide';
+    if (!collapsed) refreshPreview();
+  });
+
   refreshPreview();
 
   // Snapshot of what's actually saved, so leaving the editor (back button,

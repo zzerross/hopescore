@@ -484,6 +484,59 @@ view regardless of how much the rest of the toolbar scrolls, never the
 thing that needs scrolling to reach. Purely a DOM-order change; nothing
 about `closePresent()` or the button's own styling needed touching.
 
+### The song editor's live Preview panel defaults to collapsed on a narrow/portrait screen
+
+`.editor-grid` (`renderEditView()`, section 7) is a two-column CSS grid —
+the form on the left, the live chart Preview on the right — that already
+collapses to a single column under `@media (max-width:860px)` so it still
+fits a phone at all. But collapsing the *columns* just turns them into two
+stacked *rows* instead: the whole form, then the whole Preview panel
+underneath it, both still fully visible at once. On an actual portrait
+phone that's still too cramped to be useful — requested directly, with the
+exact phrasing "default to 1-row view; especially since a 2-row layout on
+a portrait phone is too narrow." Nothing about the two-column desktop/
+tablet layout was ever in question — there each half already has real
+width to itself side by side, so the complaint and the fix are both
+specific to the already-collapsed single-column case.
+
+Fixed by adding a `#btnTogglePreviewEdit` button (`.preview-label-row`,
+next to the existing `.preview-label`) that shows/hides the Preview
+panel's `.chart-card` via a `collapsed` class on `#previewPanelEdit` —
+CSS-hidden (`#btnTogglePreviewEdit{display:none;}`) and inert unless JS
+decides it's needed. `renderEditView()` checks the exact same breakpoint
+`.editor-grid`'s own media query already uses
+(`window.matchMedia('(max-width:860px)')`, kept as one named constant,
+`NARROW_EDITOR_QUERY`, specifically so the two never silently drift apart)
+once at render time: narrow — reveal the button and start collapsed
+("1 row," editor only); wide — leave the button hidden and the panel
+expanded, identical to before this existed. This is a one-time check, not
+a resize listener — orientation changes happen between editing sessions on
+a phone, not while actively typing, so re-rendering the editor (which
+already happens on every navigation) is enough; revisit only if that
+assumption turns out wrong in practice.
+
+**Trap worth knowing if you touch this again**: `refreshPreview()` reads
+`previewCard.clientWidth`/`getBoundingClientRect()` to lay the chart out —
+both read back as `0` while the card is `display:none`, so every `input`
+listener firing while collapsed would otherwise burn a wasted
+`layoutChart()` pass against a box nobody can see (harmless today since
+it's genuinely a no-op on a hidden element, but still wasted work on every
+keystroke). Guarded with an early return
+(`if (previewPanel.classList.contains('collapsed')) return;`) at the top
+of `refreshPreview()`; the toggle handler calls `refreshPreview()` itself
+right after removing the `collapsed` class, so the chart is laid out fresh
+against real dimensions the moment it's actually shown rather than
+reusing whatever (meaningless) measurement happened while it was hidden.
+Also setting the button's `display` via `.style.display = ''` to "unhide"
+it does **not** work the way it looks like it should — that only clears
+an *inline* override, and since the hidden state here is a stylesheet
+rule (`#btnTogglePreviewEdit{display:none;}`), clearing the inline style
+just falls back to that same `none` again. Has to be set to the button's
+actual intended display value instead (`'inline-flex'`, matching
+`.iconbtn`'s own CSS `display`) — caught by a direct Playwright check
+(`getComputedStyle(btn).display`) before shipping, not assumed safe from
+reading the code alone.
+
 A song's `body` is free-form chord/lyric chart text — see `parseBody()`
 (section 2) for the actual line-by-line parsing rules (chord-line
 detection, section-header detection, the `##` custom-section-name escape
