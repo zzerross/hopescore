@@ -5334,10 +5334,19 @@ function renderEditView(songId){
     paintVideoRows();
   });
 
-  // Mirrors the settings the song view itself would use: whatever this song's
-  // own toolbar was last set to, or the device-wide defaults for a song that
-  // hasn't been opened yet -- so what you see while editing matches what
-  // you'll see after saving, not a fixed 1-column guess.
+  // Mirrors the song view's fitMode (auto vs. manual sizing) -- whatever this
+  // song's own toolbar was last set to, or the device-wide default for a song
+  // that hasn't been opened yet. Column COUNT is deliberately NOT mirrored
+  // the same way: an earlier version also carried over previewPrefs.columns,
+  // on the theory that matching the real view's own column count meant what
+  // you see while editing matches what you'll see after saving. In practice
+  // that just meant a song left on 2-column in the real Chords view rendered
+  // its edit-time preview as 2 columns squeezed into the preview panel's own
+  // much narrower share of the screen (it always splits space with the form
+  // next to it, never gets the full viewport the real view does) -- cramped
+  // on a PC/wide screen, reported directly as unwanted. The preview is
+  // always forced to 1 column below instead, regardless of this song's real
+  // column setting.
   const previewPrefs = (existing && songViewPrefs[existing.id]) || {columns: getDefaultColumns(), fitMode: getDefaultFitMode()};
   function refreshPreview(){
     // Collapsed (chart-card display:none) means clientWidth/getBoundingClientRect
@@ -5353,14 +5362,14 @@ function renderEditView(songId){
       if (previewPrefs.fitMode === 'wrap'){
         previewCard.style.height = 'auto';
         previewCard.style.overflow = 'visible';
-        layoutChart(preview, rows, previewPrefs.columns, boxWidth, Infinity, {fitMode:'wrap', fontSize: getFontSize('chords', existing?.id), lineSpacing: getLineSpacing('chords', existing?.id)});
+        layoutChart(preview, rows, 1, boxWidth, Infinity, {fitMode:'wrap', fontSize: getFontSize('chords', existing?.id), lineSpacing: getLineSpacing('chords', existing?.id)});
       } else {
         const top = previewCard.getBoundingClientRect().top;
         const cardHeight = Math.max(160, window.innerHeight - top - 24);
         previewCard.style.height = cardHeight + 'px';
         previewCard.style.overflow = 'hidden';
         const boxHeight = cardHeight - 28;           // minus 14px+14px vertical padding
-        const result = layoutChart(preview, rows, previewPrefs.columns, boxWidth, boxHeight, {fitMode:'auto', lineSpacing: getLineSpacing('chords', existing?.id)});
+        const result = layoutChart(preview, rows, 1, boxWidth, boxHeight, {fitMode:'auto', lineSpacing: getLineSpacing('chords', existing?.id)});
         if (result.scrolled){
           previewCard.style.height = 'auto';
           previewCard.style.overflow = 'visible';

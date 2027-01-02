@@ -537,6 +537,43 @@ actual intended display value instead (`'inline-flex'`, matching
 (`getComputedStyle(btn).display`) before shipping, not assumed safe from
 reading the code alone.
 
+**Follow-up, reported within the same conversation**: the collapse above
+only addresses the *stacked-rows* problem on a narrow/portrait phone. On
+an actual wide PC/desktop screen -- where `.editor-grid`'s two columns
+already sit side by side, never stacked, and the toggle above stays
+hidden -- the Preview panel could still come out uncomfortably narrow for
+a different reason: `refreshPreview()` used to pass `previewPrefs.columns`
+(whatever column count this song's own entry in `songViewPrefs` was last
+set to in the real Chords view, or `getDefaultColumns()` if never
+opened there this session) straight through to `layoutChart()`. A song
+left on 2-column there rendered its edit-time preview as 2 columns too --
+each one squeezed into the Preview panel's own share of a desktop window
+(it always splits the width with the editor form next to it, never gets
+the full viewport the real Chords view does), visibly cramped compared to
+1 column at the same panel width. Screenshotted and reported directly:
+"why does this show as two columns? didn't I ask for one?" -- a fair
+question, since the earlier fix's own wording ("1-row view") sounds like
+it should cover this too, but row-stacking (narrow phones) and the
+chart's own internal column count (any width) are two independent
+things, and only the first was addressed by the fix above.
+
+Fixed by hardcoding the edit preview's column count to `1` in both
+`layoutChart()` calls inside `refreshPreview()`, regardless of
+`previewPrefs.columns` -- `fitMode` (auto vs. manual sizing) is still
+mirrored from the real view's own setting, only the column count isn't.
+This is a deliberate reversal of this same code's own prior comment
+("mirrors the settings the song view itself would use... not a fixed
+1-column guess") -- that reasoning held right up until it was checked
+against a real wide screen and found to produce exactly the cramped
+result it was trying to avoid; the real Chords view's 2-column mode
+exists to make use of a full screen's width, which the edit preview's
+own panel never has, so mirroring it there doesn't serve the same
+purpose it does in the real view. Verified directly: with a song's
+`songViewPrefs` forced to `{columns: 2, ...}` (simulating having viewed
+it 2-column in the real Chords view earlier the same session) and
+reopened in the editor, the Preview panel's `.chart-col` count is `1`
+regardless.
+
 A song's `body` is free-form chord/lyric chart text — see `parseBody()`
 (section 2) for the actual line-by-line parsing rules (chord-line
 detection, section-header detection, the `##` custom-section-name escape
