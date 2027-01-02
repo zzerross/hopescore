@@ -6047,7 +6047,7 @@ function closePrintPreview(){
 // lets a fixed size still render something on the one sheet Manual always
 // uses). songEl must already be in the DOM (inside a real .print-sheet) so
 // the clientWidth read below is meaningful.
-function renderPrintSongAt(songEl, song, fontSize, columns, lineSpacing, showChords, showSections){
+function renderPrintSongAt(songEl, song, fontSize, columns, lineSpacing, showChords, showSections, date){
   songEl.style.fontSize = fontSize+'pt';
   songEl.style.lineHeight = String(lineSpacing);
   songEl.style.columnCount = columns;
@@ -6065,8 +6065,15 @@ function renderPrintSongAt(songEl, song, fontSize, columns, lineSpacing, showCho
   // Print has no lyrics-only/chords-only concept -- deliberately excluded,
   // same reasoning as the key/chord display modes and the Chords/Parts
   // toggle (see CLAUDE.md) -- so lyrics always show here regardless of
-  // either on-screen view's own showLyrics toggle.
-  const rows = filterPresentRows(computeSongRows(song, 'original', null), showChords, showSections, true);
+  // either on-screen view's own showLyrics toggle. It DOES, however, honor
+  // a per-date key override for this song (see CLAUDE.md's "Per-date key
+  // overrides" section) -- printing is specifically for a date's setlist,
+  // and the whole point of an override is "this is the key actually being
+  // played this date," which a printed chart should show too, not just the
+  // on-screen views. No override for this date/song falls through to the
+  // song's own original key exactly as before.
+  const ov = setlistKeyOverride(date, song.id);
+  const rows = filterPresentRows(computeSongRows(song, ov ? 'transposed' : 'original', ov ? effectiveSongKeyValue(song, date) : null), showChords, showSections, true);
   // Title/description render column-span:all (the full page width, not
   // one narrow column) and wrap normally via CSS, so they're kept out of
   // the per-column character-count wrap below -- wrapping them to the
@@ -6223,11 +6230,13 @@ const PRINT_AUTO_MAX_PAGES = 2;
 // still-leftover content appended to the last page's last column -- same
 // "last resort" shape as flowFit()'s own fallback, left to
 // fitPrintSheets()'s per-sheet scroll-on-overflow.
-function searchAutoPrintLayout(song, songWidth, pageContentHeight, lineSpacing, showChords, showSections){
+function searchAutoPrintLayout(song, songWidth, pageContentHeight, lineSpacing, showChords, showSections, date){
   const [lo, hi] = PRINT_FONT_RANGE;
   // Same deliberate exclusion as renderPrintSongAt() above -- print always
-  // shows lyrics.
-  const rows = filterPresentRows(computeSongRows(song, 'original', null), showChords, showSections, true);
+  // shows lyrics. Also mirrors renderPrintSongAt()'s per-date key override
+  // handling -- see the comment there.
+  const ov = setlistKeyOverride(date, song.id);
+  const rows = filterPresentRows(computeSongRows(song, ov ? 'transposed' : 'original', ov ? effectiveSongKeyValue(song, date) : null), showChords, showSections, true);
   const headRows = rows.filter(r => r.cls==='row-title' || r.cls==='row-desc');
   const bodyRows = rows.filter(r => r.cls!=='row-title' && r.cls!=='row-desc');
   // headRowsHeight only depends on fontSize (and the song's own title/
@@ -6403,7 +6412,7 @@ function paintPrintPreview(){
     const songWidth = measurePrintSongWidth();
     printLastAutoLayout = null;
     songs.forEach(song=>{
-      const layout = searchAutoPrintLayout(song, songWidth, pageContentHeight, prefs.lineSpacing, prefs.showChords, prefs.showSections);
+      const layout = searchAutoPrintLayout(song, songWidth, pageContentHeight, prefs.lineSpacing, prefs.showChords, prefs.showSections, printDate);
       if (!printLastAutoLayout) printLastAutoLayout = { fontSize: layout.fontSize, columns: layout.columns };
       renderAutoPrintSheets(root, layout);
     });
@@ -6418,7 +6427,7 @@ function paintPrintPreview(){
       sheetEl.appendChild(songEl);
       fitEl.appendChild(sheetEl);
       root.appendChild(fitEl); // must be in the DOM before clientWidth means anything
-      renderPrintSongAt(songEl, song, prefs.fontSize, prefs.columns, prefs.lineSpacing, prefs.showChords, prefs.showSections);
+      renderPrintSongAt(songEl, song, prefs.fontSize, prefs.columns, prefs.lineSpacing, prefs.showChords, prefs.showSections, printDate);
     });
   }
   fitPrintSheets();

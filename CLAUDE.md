@@ -155,11 +155,11 @@ own data, so every other date's setlist still uses its real key.
   *different* date later in the same page session keeps whatever was set
   the first time rather than re-deriving a fresh default — a narrow,
   accepted edge case, not something new introduced by this feature.
-  **Print is deliberately NOT included** — the print view always renders
-  `computeSongRows(song, 'original', null)` regardless of any transpose
-  setting, on-screen or per-date; extending that would be a bigger, separate
-  change to a view that currently has no transpose concept at all, not an
-  extension of an existing one.
+  **Print now includes this too, as of a later fix — see below.** (It was
+  originally excluded for the same reason general Transpose mode still is:
+  the print view had no transpose concept at all. A per-date key override
+  turned out to be a narrower, different thing worth fixing on its own —
+  see "Print now honors a per-date key override" further down.)
 
 ### Key/chord display modes
 
@@ -1811,6 +1811,61 @@ was actually rendering at. This meant the number on screen didn't match
 what the freeze-on-toggle-off above would capture. Both labels are now
 also updated live, right after `layoutChart()`'s Auto branch resolves (see
 `result.size` in both `repaint()` and `paintPresent()`).
+
+### Print now honors a per-date key override
+
+Reported directly: an editor set a per-date key override for a song (see
+"Per-date key overrides" above — e.g. singing "How Great is Our God" in G
+for tomorrow's setlist even though it's registered as A), then printed
+that setlist to hand out charts, and the printed sheet still showed the
+song's own registered key (A), not the override (G) — the exact key the
+band was actually about to play in that date. This was the documented,
+deliberate behavior up to this point: `renderPrintSongAt()`/
+`searchAutoPrintLayout()` both always called `computeSongRows(song,
+'original', null)`, hardcoded, regardless of `date` — the reasoning being
+that Print had no transpose concept at all, and giving it one would be a
+bigger, separate feature. A per-date key override turned out to be
+narrower than that reasoning accounted for: it isn't "let the person
+printing pick an arbitrary transpose," it's "this date's chart should
+show the key the override already says is being played," which print
+already has everything it needs to answer (the date being printed) without
+growing a general transpose UI of its own.
+
+Fixed by giving both functions a `date` parameter (threaded through from
+`paintPrintPreview()`'s own `printDate` — already tracked module-level
+state, set by `openPrintPreview(date, songIds)`, and used whether printing
+a date's setlist or an explicit library selection, since either case still
+has a "date this is being printed for") and, right where the old hardcoded
+call was, checking `setlistKeyOverride(date, song.id)` first: an override
+present renders via `computeSongRows(song, 'transposed',
+effectiveSongKeyValue(song, date))` (the same shift the regular song
+view's/Present's Transpose mode would use for that override), falling
+through to the exact same `'original'`/`null` call as before when there
+isn't one — so every song on every date that has never had an override set
+prints byte-for-byte identical to before this fix. Applies to both print
+fit modes (Manual's `renderPrintSongAt()` and Auto's
+`searchAutoPrintLayout()`) since both used to have the same hardcoded call
+independently.
+
+Deliberately still narrower than a real "print in any transposed key"
+feature — there's no UI in the print view itself to pick a key, only the
+already-existing per-date override decides it, and only for a song that
+actually has one set for the date being printed. General Transpose mode
+(picked from the song view's/Present's own key badge) still has no effect
+on Print, exactly as documented for the key/chord display modes elsewhere
+in this file — this fix is specifically about the override, not about
+Print gaining a transpose mode of its own.
+
+Verified with Playwright: (1) setting an override for a song on one date
+and printing that date (both as its setlist and as an explicit selection)
+renders different HTML than printing the same song on a date with no
+override, in both Manual and Auto fit modes; (2) printing the same
+overridden song on two *different* unrelated dates, neither of which has
+an override, renders identically (no accidental cross-date bleed); (3) a
+full-library sweep — every song in the seed library, printed on a date
+with no overrides at all, in both fit modes — completed with no thrown
+errors and no empty output, confirming the new `setlistKeyOverride()`
+lookup doesn't break rendering for the common (no-override) case.
 
 ### Printing has one entry point, not two
 
